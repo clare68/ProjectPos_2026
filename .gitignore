@@ -1,0 +1,15 @@
+# Build output
+target/
+out/
+bin/
+*.class
+
+# Logs produced by a demo run
+audit.log
+
+# IDE / OS noise
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
