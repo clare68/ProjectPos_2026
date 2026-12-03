@@ -7,9 +7,10 @@ import pos.service.SaleRepository;
 /**
  * Controller (GRASP) for the Process Sale and Handle Returns use cases.
  *
- * <p>The UI layer talks to this class only. The Process Sale system operations
- * are implemented as methods: {@code makeNewSale}, {@code enterItem},
- * {@code endSale} and {@code makePayment}.</p>
+ * <p>The UI layer talks to this class only. All system operations of the two
+ * use cases are implemented as methods: {@code makeNewSale}, {@code enterItem},
+ * {@code endSale}, {@code makePayment}, {@code startReturn},
+ * {@code enterReturnItem} and {@code endReturn}.</p>
  */
 public class Register {
 
@@ -21,7 +22,9 @@ public class Register {
     private final AuditLog auditLog;
 
     private Sale currentSale;
+    private ReturnTransaction currentReturn;
     private int saleCounter;
+    private int returnCounter;
 
     public Register(String id, ProductCatalog catalog, Inventory inventory,
                     SaleRepository repository, ReceiptPrinter printer, AuditLog auditLog) {
@@ -53,6 +56,7 @@ public class Register {
     public Sale makeNewSale() {
         saleCounter++;
         currentSale = new Sale(String.format("S-%04d", saleCounter));
+        currentReturn = null;
         auditLog.log("makeNewSale -> " + currentSale.getId());
         return currentSale;
     }
@@ -126,8 +130,58 @@ public class Register {
         return new PaymentResult(saleID, change, receipt);
     }
 
+    /** Use case Handle Returns, step "cashier starts a return for the referenced sale". */
+    public ReturnTransaction startReturn(String saleID) {
+        Sale original = repository.findSale(saleID);
+        if (original == null) {
+            throw new PosException("Unknown sale ID: " + saleID);
+        }
+        returnCounter++;
+        currentSale = null;
+        currentReturn = new ReturnTransaction(String.format("R-%04d", returnCounter), original);
+        auditLog.log("startReturn " + currentReturn.getId() + " for sale " + saleID);
+        return currentReturn;
+    }
+
+    /** Use case Handle Returns, step "cashier records a returned item". */
+    public void enterReturnItem(String itemID, int quantity) {
+        if (currentReturn == null) {
+            throw new PosException("No return in progress; start a return first");
+        }
+        ProductSpecification spec = catalog.getSpecification(itemID);
+        if (spec == null) {
+            throw new PosException("Invalid item ID: " + itemID);
+        }
+        currentReturn.addReturnItem(spec, quantity);
+        auditLog.log("enterReturnItem " + itemID + " x" + quantity
+                + " -> refund so far " + String.format("%.2f", currentReturn.getRefundTotal()));
+    }
+
+    /** Use case Handle Returns, final step: compute the refund, restore stock, record the return. */
+    public float endReturn() {
+        if (currentReturn == null) {
+            throw new PosException("No return in progress; start a return first");
+        }
+        if (currentReturn.getLineItems().isEmpty()) {
+            throw new PosException("Cannot complete a return without returned items");
+        }
+        currentReturn.becomeComplete();
+        float refund = currentReturn.getRefundTotal();
+        for (ReturnLineItem line : currentReturn.getLineItems()) {
+            inventory.increment(line.getItemID(), line.getQuantity());
+        }
+        repository.saveReturn(currentReturn);
+        auditLog.log("endReturn " + currentReturn.getId()
+                + " refund " + String.format("%.2f", refund) + " -> return saved, inventory restored");
+        currentReturn = null;
+        return refund;
+    }
+
     public Sale getCurrentSale() {
         return currentSale;
     }
 
+    public ReturnTransaction getCurrentReturn() {
+        return currentReturn;
+    }
 }
