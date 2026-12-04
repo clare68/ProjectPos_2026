@@ -20,8 +20,8 @@ import pos.service.SaleRepository;
  * business rules itself.
  *
  * <p>Usage: {@code java pos.ui.ConsoleApp} for the interactive menu,
- * {@code java pos.ui.ConsoleApp --demo} to replay the Process Sale scenario
- * non-interactively.</p>
+ * {@code java pos.ui.ConsoleApp --demo} to replay the Process Sale and
+ * Handle Returns scenarios non-interactively.</p>
  */
 public class ConsoleApp {
 
@@ -74,9 +74,18 @@ public class ConsoleApp {
                         pay(in);
                         break;
                     case "5":
-                        printCatalog();
+                        startReturn(in);
                         break;
                     case "6":
+                        enterReturnItem(in);
+                        break;
+                    case "7":
+                        System.out.printf("REFUND: %.2f%n", register.endReturn());
+                        break;
+                    case "8":
+                        printCatalog();
+                        break;
+                    case "9":
                         printStock();
                         break;
                     case "0":
@@ -103,8 +112,9 @@ public class ConsoleApp {
         System.out.println();
         System.out.println("[1] New sale            [2] Enter item");
         System.out.println("[3] End sale            [4] Make payment");
-        System.out.println("[5] Show catalog        [6] Show stock");
-        System.out.println("[0] Exit");
+        System.out.println("[5] Start return        [6] Enter returned item");
+        System.out.println("[7] End return          [8] Show catalog");
+        System.out.println("[9] Show stock          [0] Exit");
         System.out.print("> ");
     }
 
@@ -130,6 +140,22 @@ public class ConsoleApp {
         System.out.printf("CHANGE DUE: %.2f%n", result.getChange());
     }
 
+    private void startReturn(Scanner in) {
+        System.out.print("Original sale ID: ");
+        String saleID = in.nextLine().trim();
+        System.out.println("Return started: " + register.startReturn(saleID).getId());
+    }
+
+    private void enterReturnItem(Scanner in) {
+        System.out.print("Item ID: ");
+        String itemID = in.nextLine().trim();
+        System.out.print("Quantity returned: ");
+        int qty = Integer.parseInt(in.nextLine().trim());
+        register.enterReturnItem(itemID, qty);
+        System.out.printf("Refund so far: %.2f%n",
+                register.getCurrentReturn().getRefundTotal());
+    }
+
     private void printCatalog() {
         System.out.println("Catalog:");
         for (ProductSpecification spec : store.getCatalog().getAll()) {
@@ -144,7 +170,7 @@ public class ConsoleApp {
     }
 
     // ------------------------------------------------------------------
-    // Scripted demo: one Process Sale
+    // Scripted demo: one Process Sale followed by one Handle Returns
     // ------------------------------------------------------------------
     public void runDemo() {
         printBanner();
@@ -177,6 +203,25 @@ public class ConsoleApp {
         register.makeNewSale();
         try {
             register.enterItem("9999", 1);
+        } catch (PosException e) {
+            System.out.println("   System signals error -> " + e.getMessage());
+        }
+
+        System.out.println();
+        System.out.println("### Scenario 2 - Handle Returns (main success scenario)");
+        System.out.println("1. Customer returns 1 x 1002 against sale " + result.getSaleID());
+        System.out.println("2. Cashier starts the return -> "
+                + register.startReturn(result.getSaleID()).getId());
+        register.enterReturnItem("1002", 1);
+        System.out.println("3. Cashier records the returned item");
+        System.out.printf("4. System computes the refund -> %.2f%n", register.endReturn());
+        System.out.println("   Inventory after return: 1002=" + store.getInventory().getStock("1002"));
+
+        System.out.println();
+        System.out.println("### Extension 4a - item not in the original sale");
+        register.startReturn(result.getSaleID());
+        try {
+            register.enterReturnItem("1005", 1);
         } catch (PosException e) {
             System.out.println("   System signals error -> " + e.getMessage());
         }
