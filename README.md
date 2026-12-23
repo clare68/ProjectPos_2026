@@ -23,7 +23,7 @@ The system implements the two required business functions:
 Three relaxed layers, dependencies point downwards:
 
 ```
-pos.ui        UI layer              ConsoleApp (menu + scripted demo)
+pos.ui        UI layer              ProcessSaleFrame (Swing), ConsoleApp (menu + scripted demo)
 pos.domain    Application logic     Store, Register, Sale, SalesLineItem, Payment,
                                     ReturnTransaction, ReturnLineItem, Inventory,
                                     ProductCatalog, ProductSpecification
@@ -51,6 +51,7 @@ mkdir -p out
 javac -d out $(find src/main/java -name "*.java")
 java -cp out pos.ui.ConsoleApp          # interactive menu
 java -cp out pos.ui.ConsoleApp --demo   # scripted Process Sale + Handle Returns run
+java -cp out pos.ui.ProcessSaleFrame    # Swing window for Process Sale
 ```
 
 A demo run appends its events to `audit.log`.
